@@ -1,0 +1,7 @@
+{
+	"uuid": "sysinfo@pulsoid",
+	"name": "System Info Panel",
+	"description": "Shows CPU and memory usage in the GNOME Shell top panel.",
+	"shell-version": ["46", "47", "48", "49"],
+	"type": "shell-extension"
+}

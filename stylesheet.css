@@ -1,0 +1,59 @@
+.sysinfo-main-container {
+    padding: 5px;
+}
+
+
+
+
+.sysinfo-gauge-container {
+    margin-left: 10px;
+    margin-right: 10px;
+}
+
+.sysinfo-gauge-value, .sysinfo-gauge-label {
+    font-size: 12px;
+    padding: 0;
+}
+
+/* .sysinfo-gauge-label {
+    font-size: 15px;
+}
+*/
+
+
+
+
+.sysinfo-disk-popup {
+    background-color: rgba(0,0,0,0.7);
+    color: white;
+    padding: 4px;
+    border-radius: 4px;
+}
+
+
+
+
+.sysinfo-graph-title {
+    font-size: 9pt;
+    opacity: 0.7;
+    margin-bottom: 2px;
+    margin-top: 5px;
+}
+
+.sysinfo-graph:hover {
+    background-color: rgba(255,255,255,0.04);
+    border-radius: 6px;
+    opacity: 1.0;
+}
+
+
+
+
+.system-info-box {
+    width: 180px;
+    padding: 6px 8px;
+}
+
+.system-info-label {
+    font-size: 11px;
+}
