@@ -25,6 +25,7 @@ export class SystemGauge {
         this.unit = unit;
         this.formatter = formatter;
         this.baseColor = baseColor;
+        this.label = label;
 
         this.usage = 0;
 
@@ -54,8 +55,8 @@ export class SystemGauge {
         this.container.add_style_class_name('sysinfo-gauge-container');
 
         this.container.add_child(this.titleLabel);
-        this.container.add_child(this.actor);
         this.container.add_child(this.valueLabel);
+        this.container.add_child(this.actor);
 
         this.actor.connect('repaint', (area) => {
             const cr = area.get_context();
@@ -104,10 +105,10 @@ export class SystemGauge {
     }
 
     _updateLabel() {
-        const display = this.formatter
+        const valueText = this.formatter
             ? this.formatter(this.value)
             : `${this.value.toFixed(2)}${this.unit}`;
-        this.valueLabel.text = display;
+        this.valueLabel.text = valueText;
     }
 
     _normalize() {

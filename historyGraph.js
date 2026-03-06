@@ -6,6 +6,7 @@ export class HistoryGraph {
         title = '',
         width = 100,
         height = 50,
+        unit = '%',
         maxPoints = 60,
         min = 0,
         max = 100,
@@ -15,6 +16,7 @@ export class HistoryGraph {
         gridX = 6,
         secondsPerTick = 10,
     }) {
+        this.unit = unit;
         this.min = min;
         this.max = max;
         this.maxPoints = maxPoints;
@@ -24,17 +26,22 @@ export class HistoryGraph {
         this.gridX = gridX;
         this.secondsPerTick = secondsPerTick;
 
-        this.values = new Array(maxPoints).fill(null);
+        // Parse title for base and unit
+        const match = title.match(/^(.+?)\s*\(([^)]+)\)$/);
+        this.baseTitle = match ? match[1] : title;
+        this.currentUnit = match ? match[2] : unit;
 
-        this.marginLeft = 30;
-        this.marginRight = 10;
-        this.marginTop = 20;
-        this.marginBottom = 20;
+        this.values = new Array(maxPoints).fill(null);
 
         this.container = new St.BoxLayout({
             vertical: true,
             x_align: Clutter.ActorAlign.CENTER,
         });
+
+        this.marginLeft = 10;
+        this.marginRight = 60;
+        this.marginTop = 20;
+        this.marginBottom = 20;
 
         if (title) {
             this.titleLabel = new St.Label({
@@ -61,6 +68,13 @@ export class HistoryGraph {
             const [w, h] = area.get_surface_size();
             this._draw(cr, w, h);
         });
+    }
+
+    setTitle(unit) {
+        this.currentUnit = unit;
+        if (this.titleLabel) {
+            this.titleLabel.text = `${this.baseTitle} (${unit})`;
+        }
     }
 
     push(value) {
@@ -128,8 +142,9 @@ export class HistoryGraph {
             const label = value.toFixed(0);
             const extents = cr.textExtents(label);
 
-            cr.moveTo(x0 - extents.width - 4, y + extents.height / 2);
-            cr.showText(`${label}%`);
+            cr.moveTo(x1 + 4, y + extents.height / 2);
+            // cr.moveTo(x0 - extents.width - 4, y + extents.height / 2);
+            cr.showText(`${label} ${this.currentUnit}`);
         }
 
         // X-axis labels

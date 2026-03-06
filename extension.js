@@ -12,11 +12,20 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 export default class SysInfoExtension extends Extension {
+    static SCALES = [1, 5, 10, 20, 50, 100, 200, 500, 1000];
+
     constructor(metadata) {
         super(metadata);
         this.label = null;
         this.timeoutId = null;
         this.lastCPU = null;
+        this.lastNetwork = null;
+        this.currentUnitDown = 'B/s';
+        this.currentUnitUp = 'B/s';
+        this.scaleDown = 1;
+        this.scaleUp = 1;
+        this.scaleIndexDown = 0; // Index into SCALES array
+        this.scaleIndexUp = 0;   // Index into SCALES array
     }
 
     enable() {
@@ -53,7 +62,7 @@ export default class SysInfoExtension extends Extension {
             min: 0,
             max: this.totalRamGiB,
             baseColor: [0.4, 0.8, 0.4], // green
-            formatter: v => `${v.toFixed(2)}/${this.totalRamGiB.toFixed(2)} GiB`  
+            formatter: v => `${v.toFixed(2)}/${this.totalRamGiB.toFixed(2)}GiB`  
         });
 
         this.cpuGauge = new SystemGauge({
@@ -62,7 +71,7 @@ export default class SysInfoExtension extends Extension {
             min: 0,
             max: 100,
             baseColor: [0.4, 0.4, 0.8], // blue
-            formatter: v => `${v.toFixed(2)} %`
+            formatter: v => `${v.toFixed(2)}%`
         });
 
         /* Create Disk Gauge(s) */
@@ -109,6 +118,7 @@ export default class SysInfoExtension extends Extension {
             title: 'CPU Usage',
             width: 500,
             height: 250,
+            unit: '%',
             min: 0,
             max: 100,
             color: [0.4, 0.4, 0.9],
@@ -121,6 +131,7 @@ export default class SysInfoExtension extends Extension {
             title: 'Mem Usage',
             width: 500,
             height: 250,
+            unit: '%',
             min: 0,
             max: 100,
             color: [0.4, 0.8, 0.4],
@@ -128,6 +139,46 @@ export default class SysInfoExtension extends Extension {
             gridY: 4,
             gridX: 6,
         });
+
+        this.swapGraph = new HistoryGraph({
+            title: 'Swap Usage',
+            width: 500,
+            height: 250,
+            unit: '%',
+            min: 0,
+            max: 100,
+            color: [0.8, 0.4, 0.8],
+            maxPoints: 60,
+            gridY: 4,
+            gridX: 6,
+        });
+
+        this.networkDownGraph = new HistoryGraph({
+            title: 'Network Down',
+            width: 500,
+            height: 250,
+            unit: 'B/s',
+            min: 0,
+            max: SysInfoExtension.SCALES[0],
+            color: [0.9, 0.6, 0.3],
+            maxPoints: 60,
+            gridY: 4,
+            gridX: 6,
+        });
+
+        this.networkUpGraph = new HistoryGraph({
+            title: 'Network Up',
+            width: 500,
+            height: 250,
+            unit: 'B/s',
+            min: 0,
+            max: SysInfoExtension.SCALES[0],
+            color: [0.3, 0.6, 0.9],
+            maxPoints: 60,
+            gridY: 4,
+            gridX: 6,
+        });
+
 
         this.graphStack = new St.BoxLayout({
             vertical: false,
@@ -141,6 +192,9 @@ export default class SysInfoExtension extends Extension {
         this.graphs = [
             this.cpuGraph,
             this.ramGraph,
+            this.swapGraph,
+            this.networkDownGraph,
+            this.networkUpGraph,
         ];
 
         this.graphs.forEach((graph, i) => {
@@ -241,6 +295,9 @@ export default class SysInfoExtension extends Extension {
 
         this.cpuGraph = null;
         this.ramGraph = null;
+        this.swapGraph = null;
+        this.networkDownGraph = null;
+        this.networkUpGraph = null;
     }
 
     _toggleGraph() {
@@ -331,6 +388,121 @@ export default class SysInfoExtension extends Extension {
         return (total - available) / 1024 / 1024; // in GiB
     }
 
+    getSwapUsagePercent() {
+        let [ok, contents] = GLib.file_get_contents('/proc/meminfo');
+        if (!ok) return null;
+
+        let total = 0;
+        let free = 0;
+
+        for (let line of contents.toString().split('\n')) {
+            if (line.startsWith('SwapTotal:')) {
+                total = parseInt(line.split(/\s+/)[1]);
+            } else if (line.startsWith('SwapFree:')) {
+                free = parseInt(line.split(/\s+/)[1]);
+            }
+        }
+
+        if (!total) return null;
+        return ((total - free) / total) * 100;
+    }
+
+    getTotalSwapGiB() {
+        let [ok, contents] = GLib.file_get_contents('/proc/meminfo');
+        if (!ok) return null;
+
+        for (let line of contents.toString().split('\n')) {
+            if (line.startsWith('SwapTotal:')) {
+                let total = parseInt(line.split(/\s+/)[1]);
+                return total / 1024 / 1024; // in GiB
+            }
+        }
+        return null;
+    }
+
+    readNetwork() {
+        let [ok, contents] = GLib.file_get_contents('/proc/net/dev');
+        if (!ok) return null;
+
+        let lines = contents.toString().split('\n');
+        let totalRx = 0;
+        let totalTx = 0;
+
+        for (let line of lines.slice(2)) { // Skip header lines
+            let parts = line.trim().split(/\s+/);
+            if (parts.length < 17) continue;
+            let iface = parts[0].replace(':', '');
+            if (iface === 'lo') continue; // Skip loopback
+            totalRx += parseInt(parts[1]); // bytes received
+            totalTx += parseInt(parts[9]); // bytes transmitted
+        }
+
+        return { rx: totalRx, tx: totalTx };
+    }
+
+    getScaledValue(value) {
+        if (value < 1000) return { scaled: value, unit: 'B/s' };
+        value /= 1000;
+        if (value < 1000) return { scaled: value, unit: 'KB/s' };
+        value /= 1000;
+        if (value < 1000) return { scaled: value, unit: 'MB/s' };
+        value /= 1000;
+        return { scaled: value, unit: 'GB/s' };
+    }
+
+    getScaleFactor(unit) {
+        switch(unit) {
+            case 'B/s': return 1;
+            case 'KB/s': return 1000;
+            case 'MB/s': return 1000000;
+            case 'GB/s': return 1000000000;
+        }
+    }
+
+    rescaleGraph(graph, factor, maxScale) {
+        graph.values = graph.values.map(v => v !== null ? v * factor : null);
+        graph.max = maxScale;
+    }
+
+    advanceNetworkScale(graph, isDown) {
+        const scaleIndex = isDown ? this.scaleIndexDown : this.scaleIndexUp;
+        const unitProp = isDown ? 'currentUnitDown' : 'currentUnitUp';
+        const scaleProp = isDown ? 'scaleDown' : 'scaleUp';
+        const indexProp = isDown ? 'scaleIndexDown' : 'scaleIndexUp';
+
+        // Check if we can advance within current unit
+        if (scaleIndex < SysInfoExtension.SCALES.length - 1) {
+            this[indexProp]++;
+            graph.max = SysInfoExtension.SCALES[this[indexProp]];
+        } else {
+            // Need to advance to next unit
+            const currentUnit = this[unitProp];
+            let nextUnit = currentUnit;
+            let nextScale = 1;
+
+            if (currentUnit === 'B/s') {
+                nextUnit = 'KB/s';
+                nextScale = 1000;
+            } else if (currentUnit === 'KB/s') {
+                nextUnit = 'MB/s';
+                nextScale = 1000000;
+            } else if (currentUnit === 'MB/s') {
+                nextUnit = 'GB/s';
+                nextScale = 1000000000;
+            }
+
+            // Update unit and scale
+            this[unitProp] = nextUnit;
+            this[scaleProp] = nextScale;
+            this[indexProp] = 0;
+            graph.max = SysInfoExtension.SCALES[0];
+            graph.setTitle(nextUnit);
+            
+            // Rescale all existing values to the new unit
+            this.rescaleGraph(graph, 1 / 1000, SysInfoExtension.SCALES[0]);
+        }
+    }
+
     updateStats() {
         /* Update CPU Data */
         let currentCPU = this.readCPU();
@@ -354,21 +526,84 @@ export default class SysInfoExtension extends Extension {
 
         const memGiB = this.getMemoryUsageGiB();
 
-        /*
-        if (memGiB !== null && this.ramGauge.unit == 'GiB') {
-            this.ramGauge.setValue(memGiB);
-            memText = memPercent !== null ? ` | Mem: ${memGiB.toFixed(1)}/${this.totalRamGiB.toFixed(1)}GiB` : '';
-        }
-        if (memPercent !== null && this.ramGauge.unit == '%') {
-            this.ramGauge.setValue(memPercent);
-            memText = memPercent !== null ? ` | Mem: ${memPercent.toFixed(1)}%` : '';
-        }
-        */
-
         this.ramGauge.setValue(memGiB);
         memText = memPercent !== null ? `  Mem: ${memPercent.toFixed(0)}%` : '';
 
         this.ramGraph.push(memPercent);
+
+        /* Update Swap Data */
+        let swapPercent = this.getSwapUsagePercent();
+        this.swapGraph.push(swapPercent);
+
+        /* Update Network Data */
+        let currentNetwork = this.readNetwork();
+        if (currentNetwork && this.lastNetwork) {
+            let rawRxRate = (currentNetwork.rx - this.lastNetwork.rx); // B/s
+            let rawTxRate = (currentNetwork.tx - this.lastNetwork.tx); // B/s
+
+            // Handle Down
+            let { scaled: scaledRx, unit: unitRx } = this.getScaledValue(rawRxRate);
+            if (unitRx !== this.currentUnitDown) {
+                let newScale = this.getScaleFactor(unitRx);
+                let oldScale = this.scaleDown;
+                let shouldChange = true;
+                if (newScale < oldScale) { // scaling down
+                    let factor = oldScale / newScale;
+                    let maxRescaled = Math.max(...this.networkDownGraph.values.filter(v => v !== null).map(v => v * factor));
+                    if (maxRescaled >= SysInfoExtension.SCALES[this.scaleIndexDown]) {
+                        shouldChange = false;
+                        // scale scaledRx to current unit
+                        scaledRx = scaledRx * (newScale / oldScale);
+                    }
+                }
+                if (shouldChange) {
+                    this.currentUnitDown = unitRx;
+                    this.scaleDown = newScale;
+                    this.scaleIndexDown = 0;
+                    this.networkDownGraph.setTitle(unitRx);
+                    // Rescale existing values to new unit
+                    this.rescaleGraph(this.networkDownGraph, oldScale / newScale, SysInfoExtension.SCALES[0]);
+                }
+            }
+            
+            // Check if scaled value exceeds current max and advance scale if needed
+            while (scaledRx > SysInfoExtension.SCALES[this.scaleIndexDown]) {
+                this.advanceNetworkScale(this.networkDownGraph, true);
+            }
+            this.networkDownGraph.push(scaledRx);
+
+            // Handle Up
+            let { scaled: scaledTx, unit: unitTx } = this.getScaledValue(rawTxRate);
+            if (unitTx !== this.currentUnitUp) {
+                let newScale = this.getScaleFactor(unitTx);
+                let oldScale = this.scaleUp;
+                let shouldChange = true;
+                if (newScale < oldScale) { // scaling down
+                    let factor = oldScale / newScale;
+                    let maxRescaled = Math.max(...this.networkUpGraph.values.filter(v => v !== null).map(v => v * factor));
+                    if (maxRescaled >= SysInfoExtension.SCALES[this.scaleIndexUp]) {
+                        shouldChange = false;
+                        // scale scaledTx to current unit
+                        scaledTx = scaledTx * (newScale / oldScale);
+                    }
+                }
+                if (shouldChange) {
+                    this.currentUnitUp = unitTx;
+                    this.scaleUp = newScale;
+                    this.scaleIndexUp = 0;
+                    this.networkUpGraph.setTitle(unitTx);
+                    // Rescale existing values to new unit
+                    this.rescaleGraph(this.networkUpGraph, oldScale / newScale, SysInfoExtension.SCALES[0]);
+                }
+            }
+            
+            // Check if scaled value exceeds current max and advance scale if needed
+            while (scaledTx > SysInfoExtension.SCALES[this.scaleIndexUp]) {
+                this.advanceNetworkScale(this.networkUpGraph, false);
+            }
+            this.networkUpGraph.push(scaledTx);
+        }
+        this.lastNetwork = currentNetwork;
 
         /* Update Label */
         this.label.text = `CPU: ${usage.toFixed(0)}%${memText}`;
