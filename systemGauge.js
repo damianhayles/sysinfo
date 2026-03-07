@@ -30,7 +30,7 @@ export class SystemGauge {
         this.usage = 0;
 
         
-        this.actor = new St.DrawingArea({ reactive: false });
+        this.actor = new St.DrawingArea({ reactive: false});
         this.actor.set_width(width);
         this.actor.set_height(height);
         
@@ -48,6 +48,10 @@ export class SystemGauge {
         this.container = new St.BoxLayout({
             vertical: true,
             x_align: Clutter.ActorAlign.CENTER,
+            reactive: true,
+            style_class: 'sysinfo-gauge',
+            track_hover: true,
+            can_focus: true,
         });
 
         this.titleLabel.add_style_class_name('sysinfo-gauge-label');

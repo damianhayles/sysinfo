@@ -57,7 +57,7 @@ export default class SysInfoExtension extends Extension {
 
         /* Create Gauges */        
         this.ramGauge = new SystemGauge({
-            label: 'Mem',
+            label: 'Memory',
             unit: 'GiB',
             min: 0,
             max: this.totalRamGiB,
@@ -128,7 +128,7 @@ export default class SysInfoExtension extends Extension {
         });
 
         this.ramGraph = new HistoryGraph({
-            title: 'Mem Usage',
+            title: 'Memory Usage',
             width: 500,
             height: 250,
             unit: '%',
@@ -197,19 +197,18 @@ export default class SysInfoExtension extends Extension {
             this.networkUpGraph,
         ];
 
+        this.graphStack.connect(
+            'button-press-event',
+            () => this._toggleGraph()
+        );
+
         this.graphs.forEach((graph, i) => {
             this.graphStack.add_child(graph.container);
-
-            graph.actor.connect(
-                'button-press-event',
-                () => this._toggleGraph()
-            );
    
             if (i !== 0)
                 graph.container.hide();
         });
 
-        this.graphStack.set_reactive(true);
         /*
         this.graphStack.connect(
             'button-press-event',
@@ -217,8 +216,12 @@ export default class SysInfoExtension extends Extension {
         );
         */
 
-        this. gaugeBox = new St.BoxLayout({
+        this.gaugeBox = new St.BoxLayout({
             vertical: false,
+            reactive: true,
+            track_hover: true,
+            can_focus: true,
+            style_class: 'sysinfo-gauge-box',
         });
 
         this.gaugeBox.add_child(this.cpuGauge.container);

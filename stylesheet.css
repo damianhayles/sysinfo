@@ -5,23 +5,14 @@
 
 /* Gauge CSS */
 .sysinfo-gauge-container {
-    margin-left: 10px;
-    margin-right: 10px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 10px;
+    margin-top: 20px;
 }
 
 .sysinfo-gauge-value, .sysinfo-gauge-label {
     font-size: 12px;
-    padding: 0;
-
-}
-
-
-/* Disk Popup CSS */
-.sysinfo-disk-popup {
-    background-color: rgba(0,0,0,0.7);
-    color: white;
-    padding: 4px;
-    border-radius: 4px;
 }
 
 
@@ -33,19 +24,30 @@
     margin-top: 5px;
 }
 
-.sysinfo-graph:hover {
+/* Hover Effects */
+.sysinfo-graph:hover, .sysinfo-textbox:hover, .sysinfo-gauge:hover {
     background-color: rgba(255,255,255,0.04);
     border-radius: 6px;
     opacity: 1.0;
 }
 
 
+
 /* System Info Box CSS */
-.system-info-box {
-    width: 180px;
-    padding: 6px 8px;
+.sysinfo-textbox {
+    padding: 10px;
+    padding-right: 30px;
 }
 
-.system-info-label {
+.sysinfo-textbox-label {
     font-size: 11px;
+}
+
+
+/* Disk Popup CSS */
+.sysinfo-disk-popup {
+    background-color: rgba(0,0,0,0.7);
+    color: white;
+    padding: 4px;
+    border-radius: 4px;
 }
